@@ -1,0 +1,6 @@
+{
+  "name": "SAP S/4HANA Public Cloud Advisory Workbench",
+  "description": "Enterprise pre-sales and advisory workbench for SAP S/4HANA Public Cloud scoping, Clean Core governance, dependency analysis, and executive narratives.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,357 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default deny all unmatched paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Global Hardened Primitives
+    // -------------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerified() && request.auth.token.email == 'stenby@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerified() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin'
+      );
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints (synchronized with firebase-blueprint.json)
+    // -------------------------------------------------------------------------
+    function isValidUserProfile(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'createdAt']) &&
+        data.uid is string && data.uid == uid && isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 254 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 120 &&
+        data.role in ['admin', 'consultant'] &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidFileSearchSetting(data) {
+      return data.keys().hasAll(['geminiStoreName', 'displayName', 'createdAt']) &&
+        data.keys().hasOnly(['geminiStoreName', 'displayName', 'createdAt']) &&
+        data.geminiStoreName is string && data.geminiStoreName.size() >= 1 && data.geminiStoreName.size() <= 256 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 160 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidContextDocument(data) {
+      return data.keys().hasAll([
+          'fileName', 'geminiDocumentName', 'scopeItemId', 'lob', 'docType',
+          'release', 'fileSize', 'status', 'errorMessage', 'uploadedBy', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'fileName', 'geminiDocumentName', 'scopeItemId', 'lob', 'docType',
+          'release', 'fileSize', 'status', 'errorMessage', 'uploadedBy', 'createdAt'
+        ]) &&
+        data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 255 &&
+        data.geminiDocumentName is string && data.geminiDocumentName.size() <= 512 &&
+        data.scopeItemId is string && data.scopeItemId.size() >= 1 && data.scopeItemId.size() <= 32 &&
+        data.lob in [
+          'Finance', 'Sales', 'Sourcing & Procurement', 'Supply Chain',
+          'Manufacturing', 'Asset Management', 'Cross-Topics'
+        ] &&
+        data.docType in ['fact_sheet', 'process_flow', 'setup_guide', 'test_script'] &&
+        data.release is string && data.release.size() >= 1 && data.release.size() <= 32 &&
+        data.fileSize is number && data.fileSize >= 0 && data.fileSize <= 52428800 &&
+        data.status in ['indexing', 'ready', 'error'] &&
+        data.errorMessage is string && data.errorMessage.size() <= 1000 &&
+        data.uploadedBy is string && isValidId(data.uploadedBy) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidPinnedItemsList(items) {
+      return items is list &&
+        items.size() <= 60 &&
+        (items.size() == 0 || (
+          items[0] is map &&
+          items[0].keys().hasAll(['id', 'title', 'fit', 'notes']) &&
+          items[0].keys().hasOnly(['id', 'title', 'fit', 'notes']) &&
+          items[0].id is string && items[0].id.size() >= 1 && items[0].id.size() <= 32 &&
+          items[0].title is string && items[0].title.size() <= 200 &&
+          items[0].fit is string && items[0].fit.size() <= 64 &&
+          items[0].notes is string && items[0].notes.size() <= 1000
+        ));
+    }
+
+    function isValidDealSpace(data) {
+      return data.keys().hasAll([
+          'userId', 'clientName', 'industry', 'currentLandscape',
+          'strategicDrivers', 'pinnedScopeItems', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'clientName', 'industry', 'currentLandscape',
+          'strategicDrivers', 'pinnedScopeItems', 'createdAt', 'updatedAt'
+        ]) &&
+        data.userId is string && isValidId(data.userId) &&
+        data.clientName is string && data.clientName.size() >= 1 && data.clientName.size() <= 160 &&
+        data.industry is string && data.industry.size() >= 1 && data.industry.size() <= 120 &&
+        data.currentLandscape is string && data.currentLandscape.size() <= 1000 &&
+        data.strategicDrivers is string && data.strategicDrivers.size() <= 2000 &&
+        isValidPinnedItemsList(data.pinnedScopeItems) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPromptHistoryList(items) {
+      return items is list &&
+        items.size() <= 50 &&
+        (items.size() == 0 || (
+          items[0] is map &&
+          items[0].keys().hasAll(['version', 'content', 'updatedAt', 'updatedBy']) &&
+          items[0].keys().hasOnly(['version', 'content', 'updatedAt', 'updatedBy']) &&
+          items[0].version is number &&
+          items[0].content is string && items[0].content.size() <= 20000 &&
+          items[0].updatedAt is string && items[0].updatedAt.size() <= 64 &&
+          items[0].updatedBy is string && items[0].updatedBy.size() <= 160
+        ));
+    }
+
+    function isValidSystemPrompt(data, promptId) {
+      return data.keys().hasAll([
+          'id', 'name', 'description', 'content', 'temperature', 'version', 'history', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'name', 'description', 'content', 'temperature', 'version', 'history', 'updatedAt'
+        ]) &&
+        data.id is string && data.id == promptId && data.id.size() >= 1 && data.id.size() <= 64 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.description is string && data.description.size() <= 500 &&
+        data.content is string && data.content.size() >= 1 && data.content.size() <= 20000 &&
+        data.temperature is number && data.temperature >= 0.0 && data.temperature <= 1.0 &&
+        data.version is number && data.version >= 1 &&
+        isValidPromptHistoryList(data.history) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAdvisorySkill(data) {
+      return data.keys().hasAll([
+          'name', 'slug', 'description', 'category', 'instructions',
+          'defaultLobFilter', 'defaultDocTypeFilter', 'enabled', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'name', 'slug', 'description', 'category', 'instructions',
+          'defaultLobFilter', 'defaultDocTypeFilter', 'enabled', 'createdAt', 'updatedAt'
+        ]) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.slug is string && data.slug.size() >= 1 && data.slug.size() <= 120 && data.slug.matches('^[a-z0-9\\-]+$') &&
+        data.description is string && data.description.size() <= 600 &&
+        data.category in ['Advisory', 'Scoping', 'Commercial', 'Clean Core'] &&
+        data.instructions is string && data.instructions.size() >= 1 && data.instructions.size() <= 30000 &&
+        data.defaultLobFilter is string && data.defaultLobFilter.size() <= 64 &&
+        data.defaultDocTypeFilter is string && data.defaultDocTypeFilter.size() <= 64 &&
+        data.enabled is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCitationsList(items) {
+      return items is list &&
+        items.size() <= 40 &&
+        (items.size() == 0 || (
+          items[0] is map &&
+          items[0].keys().hasAll(['title', 'uri', 'snippet']) &&
+          items[0].keys().hasOnly(['title', 'uri', 'snippet']) &&
+          items[0].title is string && items[0].title.size() <= 300 &&
+          items[0].uri is string && items[0].uri.size() <= 1000 &&
+          items[0].snippet is string && items[0].snippet.size() <= 2000
+        ));
+    }
+
+    function isValidExecution(data) {
+      return data.keys().hasAll([
+          'dealId', 'userId', 'toolOrSkillName', 'userInput', 'outputText', 'citations', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'dealId', 'userId', 'toolOrSkillName', 'userInput', 'outputText', 'citations', 'createdAt'
+        ]) &&
+        data.dealId is string && isValidId(data.dealId) &&
+        data.userId is string && isValidId(data.userId) &&
+        data.toolOrSkillName is string && data.toolOrSkillName.size() >= 1 && data.toolOrSkillName.size() <= 160 &&
+        data.userInput is string && data.userInput.size() >= 1 && data.userInput.size() <= 20000 &&
+        data.outputText is string && data.outputText.size() <= 100000 &&
+        isValidCitationsList(data.citations) &&
+        data.createdAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+
+    // 1. Users (PII isolated to owner or admin)
+    match /users/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerified() &&
+        isValidId(uid) &&
+        request.auth.uid == uid &&
+        isValidUserProfile(incoming(), uid) &&
+        incoming().createdAt == request.time &&
+        (
+          incoming().role == 'consultant' ||
+          (incoming().role == 'admin' && isBootstrappedAdmin())
+        );
+      allow update: if isVerified() &&
+        isValidId(uid) &&
+        isValidUserProfile(incoming(), uid) &&
+        incoming().uid == existing().uid &&
+        incoming().email == existing().email &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'displayName'])) ||
+          (request.auth.uid == uid && incoming().role == existing().role && incoming().diff(existing()).affectedKeys().hasOnly(['displayName']))
+        );
+      allow delete: if false;
+    }
+
+    // 2. Settings (settings/file_search)
+    match /settings/{settingId} {
+      allow get: if isSignedIn() && isValidId(settingId) && settingId == 'file_search';
+      allow list: if false;
+      allow create: if isVerified() &&
+        isValidId(settingId) &&
+        settingId == 'file_search' &&
+        isValidFileSearchSetting(incoming()) &&
+        incoming().createdAt == request.time &&
+        isAdmin();
+      allow update: if isVerified() &&
+        isValidId(settingId) &&
+        settingId == 'file_search' &&
+        isValidFileSearchSetting(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['geminiStoreName', 'displayName']);
+      allow delete: if false;
+    }
+
+    // 3. Context Documents (SAP Best Practices Library)
+    match /context_documents/{docId} {
+      allow get: if isSignedIn() && isValidId(docId) && (resource.data.status == 'ready' || isAdmin());
+      allow list: if isSignedIn() && (resource.data.status == 'ready' || isAdmin());
+      allow create: if isVerified() &&
+        isValidId(docId) &&
+        isValidContextDocument(incoming()) &&
+        incoming().uploadedBy == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        isAdmin();
+      allow update: if isVerified() &&
+        isValidId(docId) &&
+        isValidContextDocument(incoming()) &&
+        incoming().uploadedBy == existing().uploadedBy &&
+        incoming().createdAt == existing().createdAt &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'geminiDocumentName', 'errorMessage']);
+      allow delete: if isVerified() && isValidId(docId) && isAdmin();
+    }
+
+    // 4. Deal Spaces (Owner or Admin)
+    match /deals/{dealId} {
+      allow get: if isSignedIn() && isValidId(dealId) && (resource.data.userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isVerified() &&
+        isValidId(dealId) &&
+        isValidDealSpace(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() &&
+        isValidId(dealId) &&
+        isValidDealSpace(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (existing().userId == request.auth.uid || isAdmin()) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'clientName', 'industry', 'currentLandscape', 'strategicDrivers', 'pinnedScopeItems', 'updatedAt'
+        ]);
+      allow delete: if isVerified() && isValidId(dealId) && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // 5. System Prompts (Governed Persona & Core Tools)
+    match /system_prompts/{promptId} {
+      allow get: if isSignedIn() && isValidId(promptId);
+      allow list: if isSignedIn() && (resource.data.version >= 1 || isAdmin());
+      allow create: if isVerified() &&
+        isValidId(promptId) &&
+        isValidSystemPrompt(incoming(), promptId) &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isVerified() &&
+        isValidId(promptId) &&
+        isValidSystemPrompt(incoming(), promptId) &&
+        incoming().id == existing().id &&
+        incoming().updatedAt == request.time &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'description', 'content', 'temperature', 'version', 'history', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // 6. Advisory Skills (Claude-style SKILL.md)
+    match /skills/{skillId} {
+      allow get: if isSignedIn() && isValidId(skillId) && (resource.data.enabled == true || isAdmin());
+      allow list: if isSignedIn() && (resource.data.enabled == true || isAdmin());
+      allow create: if isVerified() &&
+        isValidId(skillId) &&
+        isValidAdvisorySkill(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAdmin();
+      allow update: if isVerified() &&
+        isValidId(skillId) &&
+        isValidAdvisorySkill(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        isAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'slug', 'description', 'category', 'instructions',
+          'defaultLobFilter', 'defaultDocTypeFilter', 'enabled', 'updatedAt'
+        ]);
+      allow delete: if isVerified() && isValidId(skillId) && isAdmin();
+    }
+
+    // 7. Executions (Immutable Audit Trail scoped to Deal & User)
+    match /executions/{execId} {
+      allow get: if isSignedIn() && isValidId(execId) && (resource.data.userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isVerified() &&
+        isValidId(execId) &&
+        isValidExecution(incoming()) &&
+        incoming().userId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        exists(/databases/$(database)/documents/deals/$(incoming().dealId)) &&
+        (get(/databases/$(database)/documents/deals/$(incoming().dealId)).data.userId == request.auth.uid || isAdmin());
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(execId) && (existing().userId == request.auth.uid || isAdmin());
+    }
+  }
+}

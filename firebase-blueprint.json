@@ -1,0 +1,380 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated consultant or administrator profile with role-based access control.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "consultant"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "displayName", "role", "createdAt"]
+    },
+    "FileSearchSetting": {
+      "title": "FileSearchSetting",
+      "description": "Singleton configuration storing the Gemini File Search Store resource name.",
+      "type": "object",
+      "properties": {
+        "geminiStoreName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["geminiStoreName", "displayName", "createdAt"]
+    },
+    "ContextDocument": {
+      "title": "ContextDocument",
+      "description": "Indexed SAP S/4HANA Public Cloud reference document stored in Gemini File Search.",
+      "type": "object",
+      "properties": {
+        "fileName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "geminiDocumentName": {
+          "type": "string",
+          "maxLength": 512
+        },
+        "scopeItemId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "lob": {
+          "type": "string",
+          "enum": [
+            "Finance",
+            "Sales",
+            "Sourcing & Procurement",
+            "Supply Chain",
+            "Manufacturing",
+            "Asset Management",
+            "Cross-Topics"
+          ]
+        },
+        "docType": {
+          "type": "string",
+          "enum": ["fact_sheet", "process_flow", "setup_guide", "test_script"]
+        },
+        "release": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "fileSize": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["indexing", "ready", "error"]
+        },
+        "errorMessage": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "uploadedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "fileName",
+        "geminiDocumentName",
+        "scopeItemId",
+        "lob",
+        "docType",
+        "release",
+        "fileSize",
+        "status",
+        "errorMessage",
+        "uploadedBy",
+        "createdAt"
+      ]
+    },
+    "DealSpace": {
+      "title": "DealSpace",
+      "description": "Pre-sales deal workspace with client context and pinned SAP scope items.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "clientName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "industry": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "currentLandscape": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "strategicDrivers": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "pinnedScopeItems": {
+          "type": "array",
+          "description": "Bounded list (max 60) of pinned SAP Scope Items with id, title, fit, and notes."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "clientName",
+        "industry",
+        "currentLandscape",
+        "strategicDrivers",
+        "pinnedScopeItems",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SystemPrompt": {
+      "title": "SystemPrompt",
+      "description": "Governed system prompt for Global Persona or Core Advisory Tools with version history.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20000
+        },
+        "temperature": {
+          "type": "number"
+        },
+        "version": {
+          "type": "number"
+        },
+        "history": {
+          "type": "array",
+          "description": "Bounded list (max 50) of prior prompt versions."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "description",
+        "content",
+        "temperature",
+        "version",
+        "history",
+        "updatedAt"
+      ]
+    },
+    "AdvisorySkill": {
+      "title": "AdvisorySkill",
+      "description": "Reusable Claude-style Markdown advisory skill with optional File Search filters.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "slug": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "pattern": "^[a-z0-9\\-]+$"
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Advisory", "Scoping", "Commercial", "Clean Core"]
+        },
+        "instructions": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30000
+        },
+        "defaultLobFilter": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "defaultDocTypeFilter": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "name",
+        "slug",
+        "description",
+        "category",
+        "instructions",
+        "defaultLobFilter",
+        "defaultDocTypeFilter",
+        "enabled",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkbenchExecution": {
+      "title": "WorkbenchExecution",
+      "description": "Audit log of an advisory tool, skill, or chat run tied to a Deal Space.",
+      "type": "object",
+      "properties": {
+        "dealId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "toolOrSkillName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "userInput": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20000
+        },
+        "outputText": {
+          "type": "string",
+          "maxLength": 100000
+        },
+        "citations": {
+          "type": "array",
+          "description": "Bounded list (max 40) of grounding citations."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "dealId",
+        "userId",
+        "toolOrSkillName",
+        "userInput",
+        "outputText",
+        "citations",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profiles containing role (admin | consultant) and PII (restricted to owner or admin)."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/FileSearchSetting" },
+      "description": "Global workbench settings including settings/file_search for Gemini File Search Store."
+    },
+    "/context_documents/{docId}": {
+      "schema": { "$ref": "#/entities/ContextDocument" },
+      "description": "Catalog of SAP Best Practices documents indexed into Gemini File Search."
+    },
+    "/deals/{dealId}": {
+      "schema": { "$ref": "#/entities/DealSpace" },
+      "description": "Consultant-owned Deal Spaces with client metadata and pinned SAP Scope Items."
+    },
+    "/system_prompts/{promptId}": {
+      "schema": { "$ref": "#/entities/SystemPrompt" },
+      "description": "Governed Global Persona and core tool system prompts with version history."
+    },
+    "/skills/{skillId}": {
+      "schema": { "$ref": "#/entities/AdvisorySkill" },
+      "description": "Reusable advisory skills managed by admins and launched by consultants."
+    },
+    "/executions/{execId}": {
+      "schema": { "$ref": "#/entities/WorkbenchExecution" },
+      "description": "Execution history of AI advisory runs scoped to a deal and user."
+    }
+  }
+}
